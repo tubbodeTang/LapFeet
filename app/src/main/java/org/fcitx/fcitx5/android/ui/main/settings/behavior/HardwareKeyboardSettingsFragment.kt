@@ -103,6 +103,19 @@ class HardwareKeyboardSettingsFragment : PaddingPreferenceFragment() {
         }
         profileScreen.addPreference(quickPickSwitch)
 
+        // Mod-Tap（ADR-0005）：所有双角色键（裸按=快速选字、与修饰键组合=和弦）的通用行为门槛，
+        // 与上方快速选字总开关配套（快速选字关闭时双角色键不存在，本开关自然无意义）。
+        // 注意：此页为手工建 Tab，托管开关不会自动出现在这里，必须显式挂行。
+        val modTapSwitch = SwitchPreference(context).apply {
+            key = hw.modTapEnabled.key
+            title = getString(R.string.hw_mod_tap)
+            summary = getString(R.string.hw_mod_tap_summary)
+            setDefaultValue(hw.modTapEnabled.getValue())
+            isChecked = hw.modTapEnabled.getValue()
+            isIconSpaceReserved = false
+        }
+        profileScreen.addPreference(modTapSwitch)
+
         // —— 飞字独立 Tab ——
         // 飞字不依赖任何硬件能力闸门：任意设备都开放。无键盘触摸面的机型只是收不到触摸事件、
         // 功能自然不触发，但设置项始终可用（service 侧 flyTextOn 也不再以此能力做门）。

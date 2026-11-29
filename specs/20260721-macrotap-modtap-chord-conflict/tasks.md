@@ -23,6 +23,11 @@
 > 4. 第二键裁决简化为**无条件补发**（任意第二键 down → 立即补发候选选择，第二键走完整原路径），
 >    plan §2.3 的"和弦第二键/非和弦"两分支殊途同归，合并。
 > 5. CI 增加 ubuntu 腿 `:app:testDebugUnitTest`（原先 CI 不跑单测，测试文件连编译都无人验证）。
+> 6. ~~T2「自动注册到物理键盘页，无需改 Fragment」~~：**假设错误**。「物理键盘」页
+>    （`HardwareKeyboardSettingsFragment`）是手工建 4 个 Tab（配置文件/飞字/Alt 行为/声音与符号）、
+>    每个开关显式 addPreference 的页面，不会自动渲染托管设置项——T2 只做数据层导致开关
+>    无 UI 行（真机验收发现）。修正：在「配置文件」Tab 快速选字总开关下方显式挂一行
+>    （Mod-Tap 是所有双角色键的通用行为门槛，与快速选字总开关配套，属「配置文件」而非「Alt 行为」）。
 
 - [x] T1: Resolver 新增双角色判定纯函数
   - 内容: `HardwareShortcutResolver` 新增：`matchesBareCandidateKey(kp)`（candidate1-5 纯键绑定命中）、
@@ -40,7 +45,8 @@
   - 涉及文件: `app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt`、
     `app/src/main/res/values/strings.xml`、`app/src/main/res/values-zh-rCN/strings.xml`
   - 验证: CI 全绿 + [真机] 「设置→物理键盘」能看到新开关、默认勾选、可切换
-  - 结果: 代码完成（CI 绿）；真机可见性/可切换性并入 T5 验收清单核对。
+  - 结果: 数据层完成（CI 绿）。UI 行在真机验收时发现缺失（见设计修正 6），已在
+    「配置文件」Tab 显式挂行，随本轮 CI 重新验证 + T5 复测。
 
 - [x] T3: 挂起-补发主逻辑（Service）
   - 内容: `FcitxInputMethodService`：
