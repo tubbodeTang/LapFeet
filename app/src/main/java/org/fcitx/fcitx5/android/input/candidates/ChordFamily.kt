@@ -6,6 +6,7 @@ package org.fcitx.fcitx5.android.input.candidates
 
 import android.view.KeyEvent
 import org.fcitx.fcitx5.android.data.prefs.HardwareChord
+import org.fcitx.fcitx5.android.data.prefs.HardwareSpecialKeys
 import org.fcitx.fcitx5.android.input.candidates.HardwareShortcutResolver.ParsedKey
 
 /**
@@ -18,13 +19,20 @@ import org.fcitx.fcitx5.android.input.candidates.HardwareShortcutResolver.Parsed
  */
 internal object ChordFamily {
 
-    /** 物理修饰键 keyCode → 和弦修饰键家族名（[HardwareChord] const）。非修饰键返回 null。 */
+    /**
+     * 物理修饰键 keyCode → 和弦修饰键家族名（[HardwareChord] const），六个家族全覆盖。
+     * 非修饰键返回 null。
+     *
+     * 四个真修饰键家族直接走 keyCode；两个伪修饰键家族（Fn / Sym）反查
+     * [HardwareSpecialKeys] 登记表的 [HardwareSpecialKeys.Entry.chordModifier] 身份 ——
+     * 单一数据源，不在此处再抄一份 keyCode 表（抄两份必然漂移，本项目已为此摔过）。
+     */
     fun modifierFamilyForKeyCode(keyCode: Int): String? = when (keyCode) {
         KeyEvent.KEYCODE_ALT_LEFT -> HardwareChord.ALT_L
         KeyEvent.KEYCODE_ALT_RIGHT -> HardwareChord.ALT_R
         KeyEvent.KEYCODE_SHIFT_LEFT -> HardwareChord.SHIFT_L
         KeyEvent.KEYCODE_SHIFT_RIGHT -> HardwareChord.SHIFT_R
-        else -> null
+        else -> HardwareSpecialKeys.entryForKeyCode(keyCode)?.chordModifier
     }
 
     /**

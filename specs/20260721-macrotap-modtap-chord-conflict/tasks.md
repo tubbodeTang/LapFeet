@@ -100,6 +100,16 @@
   - 涉及文件: （无代码改动；结果记入 spec 复选框与 AC 报告）
   - 验证: [真机] AC1~AC10 全部通过（或列出差异项回到 T3 修）
   - 结果:
+    - 迭代 1（修复）：用户真机反馈「开关开着也不生效」→ 逐路径代码审计发现实现
+      偏离 ADR-0005 三处（第二键无条件补发 / Sym+Fn 家族未映射、双角色判定误用
+      isLockTriggerKey / 翻页和弦未计入挂起门槛、caps 启用时未跳过）。
+      已修：`ChordFamily.kt`（家族表补 Sym/Fn，反查 HardwareSpecialKeys）、
+      `HardwareShortcutResolver.kt`（isDualRoleBareKey 改「裸候选 ∩ 六家族」、
+      hasChordBindingForModifier 计入翻页、删 isLockTriggerKey）、
+      `FcitxInputMethodService.kt`（第二键裁决表：和弦键→作废、其它→补发；
+      caps 跳过；补发重放补动作快捷键、consumed 记录按路径区分增删）、
+      `HardwareModTapTest.kt`（+6 用例）。详见 ADR-0005「修订」节。待新一轮 CI 绿
+      后重新真机验收（附最小化验收脚本 6 条）。
 
 - [ ] T6: 全量 CI 绿 + 回归 AC 清单核对准备
   - 内容: 全平台矩阵 CI 最终确认全绿；spec 验收标准复选框按 T5 结果勾选；

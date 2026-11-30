@@ -45,6 +45,28 @@ keyDown 立即派发选字，导致候选显示期间 `修饰键+字母` 和弦�
 - 挂起塞进 `HardwareChord`：层职责错位（见决策 4）。
 - 无候选也挂起：行为变化面扩大，无收益（见决策 2）。
 
+## 修订（T5 真机预验证失败后的代码审计）
+
+真机验证发现「开关开着也不生效」。审计结论：**本 ADR 的决策本身正确，实现偏离
+了 ADR**。三处偏离已修：
+
+1. **决策 5 未实现**：onKeyDown 仲裁分支对第二键**无条件补发**候选选择 →
+   Sym+字母 场景变成「和弦照发 + 候选字也上屏」，与旧行为对用户不可区分。
+   修复：第二键经 `resolveAction`/`resolvePaging` 判定，命中 → 作废挂起
+   （`discardModTapPending`，不选候选，AC1/AC3）；未命中 → 补发（AC7）。
+2. **「六个和弦修饰键」只映射了四个**：`ChordFamily.modifierFamilyForKeyCode`
+   缺 Sym/Fn 伪家族；`isDualRoleBareKey` 误用「Alt-latch 配置键 ∪ 两个 Shift」
+   代替家族判定 → 用户主场景 Sym/Fn 双角色键**永不挂起**。修复：家族表反查
+   `HardwareSpecialKeys.chordModifier`（单一数据源）；判定改为「裸候选绑定 ∩ 六家族」。
+3. **决策 6 与翻页门槛未实现**：挂起门槛只算动作绑定（只有翻页和弦的家族永不
+   挂起）、启用时常驻大写键未跳过。修复：`hasChordBindingForModifier` 计入
+   翻页和弦；`modTapShouldArm` 增加 `capsLockEnabled && Shift 家族` 跳过。
+
+另：补发重放补齐决策 3 范围（动作快捷键 → 候选面 → 符号窗口）；consumed 记录
+的增删按「up 被吞路径是否提前返回」区分（纯松手移除、第二键路径保留），保证各
+路径与旧版逐字节同效。教训：**服务层编排（Android 依赖）不进 JVM 单测，CI 绿
+≠ 行为对**——此类改动必须真机验收，且验收前先做逐路径代码审计。
+
 ## 后果
 
 - 派发链（`FcitxInputMethodService`）复杂度上升：新增 pending 状态 + 裁决分支 +
