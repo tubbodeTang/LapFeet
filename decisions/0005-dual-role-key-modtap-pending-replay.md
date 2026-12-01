@@ -67,6 +67,26 @@ keyDown 立即派发选字，导致候选显示期间 `修饰键+字母` 和弦�
 路径与旧版逐字节同效。教训：**服务层编排（Android 依赖）不进 JVM 单测，CI 绿
 ≠ 行为对**——此类改动必须真机验收，且验收前先做逐路径代码审计。
 
+### 修订 2（T5 迭代 2：挂起门槛绑死了物理模式，巨硬用户被整体排除）
+
+迭代 1 修复后真机复测仍「开关开着也立即选字」。本轮审计发现挂起门槛写死
+`!isVirtualKeyboard && candidatesView.isShowingCandidates()`，而用户实际使用的
+巨硬候选排列在**虚拟候选面（InputView 横向候选条）**上（ADR-0002：巨硬/普通
+排列是横向条的布局，悬浮窗恒为序号顺序）——`isVirtualKeyboard=true` 时门槛
+永不成立，pending 从不挂起，行为与旧版逐字节相同。这是 spec 非目标「仅物理键盘
+模式」的直接后果：写 spec 时默认了用户跑悬浮窗模式，未与用户核对候选面。
+
+修复：挂起门槛与补发重放均改为跟随**活跃候选面**二选一（虚拟=
+`InputView.isHardwareCandidateBarShowing` + `handleHardwareCandidateShortcut`
+（巨硬感知）；物理=`CandidatesView` 悬浮窗）。第二键裁决（resolveAction ∪
+resolvePaging）本身模式无关，不变。另收紧：纯松手补发不再回落符号 tap-hold
+（up 已被吞，重新 arm 会留陈旧挂起 → 之后误弹符号面板；三角色键深角例接受
+「松手无候选时不切面板」的差异）。
+
+教训（第二次）：**规格里每一条「模式/前置条件」都要问一句「用户实际跑在哪个
+模式」**——代码审计只能证明「实现了写下的东西」，证明不了「写下的东西就是
+用户的世界」。
+
 ## 后果
 
 - 派发链（`FcitxInputMethodService`）复杂度上升：新增 pending 状态 + 裁决分支 +

@@ -110,6 +110,13 @@
       caps 跳过；补发重放补动作快捷键、consumed 记录按路径区分增删）、
       `HardwareModTapTest.kt`（+6 用例）。详见 ADR-0005「修订」节。待新一轮 CI 绿
       后重新真机验收（附最小化验收脚本 6 条）。
+    - 迭代 2（修复）：用户复测验收 2 仍失败（「一按候选字还是会上屏」）。根因：
+      挂起门槛写死物理模式 + 悬浮候选窗，而用户巨硬排列在虚拟候选面（横向候选条），
+      门槛永不成立。已修：`FcitxInputMethodService.kt`（activeCandidateSurfaceShowing
+      按模式二选一；flush 按当前模式重放，虚拟走 handleHardwareCandidateShortcut
+      （巨硬感知），纯松手补发不再回落符号 tap-hold）、`InputView.kt`（新增
+      isHardwareCandidateBarShowing 访问器）。spec 非目标同步修订 2。详见
+      ADR-0005「修订 2」。待 CI 绿后第三次真机验收。
 
 - [ ] T6: 全量 CI 绿 + 回归 AC 清单核对准备
   - 内容: 全平台矩阵 CI 最终确认全绿；spec 验收标准复选框按 T5 结果勾选；

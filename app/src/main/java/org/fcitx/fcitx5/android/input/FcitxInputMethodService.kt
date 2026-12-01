@@ -1899,12 +1899,22 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         }
         val kp = effectiveEvent.toKeyPress()
         return AppPrefs.getInstance().hardwareKeyboard.modTapEnabled.getValue() &&
-            !inputDeviceMgr.isVirtualKeyboard &&
-            candidatesView?.isShowingCandidates() == true &&
+            activeCandidateSurfaceShowing() &&
             HardwareShortcutResolver.isDualRoleBareKey(kp) &&
             HardwareShortcutResolver.chordModifierFamilyForKeyCode(kp.keyCode)
                 ?.let { HardwareShortcutResolver.hasChordBindingForModifier(it) } == true
     }
+
+    /**
+     * 当前**活跃候选面**是否正在显示候选（ADR-0005 修订 2：挂起门槛不绑死物理模式）。
+     * 巨硬排列只存在于虚拟模式的横向候选条，只查悬浮窗会让巨硬用户的双角色键永不挂起。
+     */
+    private fun activeCandidateSurfaceShowing(): Boolean =
+        if (inputDeviceMgr.isVirtualKeyboard) {
+            inputView?.isHardwareCandidateBarShowing() == true
+        } else {
+            candidatesView?.isShowingCandidates() == true
+        }
 
     /**
      * 作废挂起（第二键是已绑定和弦键）：不补发，选字让位给和弦（AC1/AC3）。
@@ -1918,8 +1928,10 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
     }
 
     /**
-     * 补发：把挂起的键按下当裸按、按按下时原顺序重放（动作快捷键 → 候选面 → 符号窗口），
+     * 补发：把挂起的键按下当裸按、按按下时原顺序重放（动作快捷键 → 当前模式的候选面 → 符号窗口），
      * 并清挂起状态（ADR 决策 3 的重放范围）。
+     * 候选面按**当前**模式重评（C3）：虚拟=横向候选条（巨硬感知），物理=悬浮窗；两面都不接才
+     * 回落符号窗口。重放走的是与按下时完全相同的派发函数，行为与旧版「按下即选」逐字一致。
      * [onKeyUp] true = 纯松手补发：本次 up 被调用方吞掉，consumed 记录同步移除（若留着，
      * 同键下一次 up 会被链尾误吞）；false = 第二键触发补发：pending 键的 up 稍后仍会到达，
      * 保留记录让它在链尾被吞（与旧版逐字节同效）。
@@ -1930,7 +1942,17 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         if (onKeyUp) consumedHardwareCandidateShortcutKeys.remove(event.keyCode)
         hardwareKeyDispatch.cancelLongPressSymbol(event.keyCode)
         if (inputView?.handleHardwareActionShortcut(event) == true) return
-        if (candidatesView?.handleChordTapRelease(event) != true) {
+        val picked = if (inputDeviceMgr.isVirtualKeyboard) {
+            inputView?.handleHardwareCandidateShortcut(event) == true
+        } else {
+            candidatesView?.handleHardwareCandidateShortcut(event) == true ||
+                inputView?.handleHardwareCandidateShortcut(event) == true
+        }
+        // 符号窗口回落只给**第二键重放**（pending 键的 up 稍后到达，tap-hold 能正常收尾）。
+        // 纯松手重放时 up 已被吞掉，再 arm 一次 tap-hold 会留下陈旧挂起 → 之后误弹符号面板。
+        // 三角色键（候选+符号+和弦家族）松手时恰好无候选的深角例：旧版切面板、新版不动作，
+        // 接受该差异（无陈旧状态优先）。
+        if (!picked && !onKeyUp) {
             inputView?.handleHardwareSymKey(event)
         }
     }
