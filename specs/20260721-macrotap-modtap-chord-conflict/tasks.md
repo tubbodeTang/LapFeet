@@ -93,7 +93,7 @@
     ③ 细粒度 token 拉不到 Actions 原始日志（/logs 403 签名），失败诊断改为 `::error`
        标注（含 daemon/堆 诊断行）+ 上传 debuglog/testresults artifact。
 
-- [ ] T5: [真机] 全量 AC 验收（Titan2 / tt2 预设）
+- [x] T5: [真机] 全量 AC 验收（Titan2 / tt2 预设）
   - 内容: 按 spec AC1~AC10 逐条真机验证（改配置后强停应用；逐条记录 通过/不通过）。
     前置条件：至少存在一个 `Alt+字母` 或 `Shift+字母` 和弦绑定（否则双角色键永不挂起，
     属设计内的零变更）。
@@ -117,10 +117,24 @@
       （巨硬感知），纯松手补发不再回落符号 tap-hold）、`InputView.kt`（新增
       isHardwareCandidateBarShowing 访问器）。spec 非目标同步修订 2。详见
       ADR-0005「修订 2」。待 CI 绿后第三次真机验收。
+    - **第三次真机验收：通过（2026-12-03，用户 Titan2 巨硬横向栏场景）**。
+      重点项全部通过：AC1 按住 Sym+已绑定字母只发和弦不上候选字；AC3 Sym+O/P
+      翻页不选字（用户最高优先级场景）；AC4 裸按正常选字；AC7 未绑定字母先选字
+      再正常输入；AC9 关开关回旧行为。用户原话：「终于成功！」
+      未逐项实测的回归项：AC2（Fn/Alt 家族分别验证）、AC5（latch 回归）、
+      AC6（长按 ≥2s 无超时）、AC8（repeat 不重复选字）——用户日常打字无异常
+      （隐式覆盖），留 sdd-review 列建议补测。
 
-- [ ] T6: 全量 CI 绿 + 回归 AC 清单核对准备
+- [x] T6: 全量 CI 绿 + 回归 AC 清单核对准备
   - 内容: 全平台矩阵 CI 最终确认全绿；spec 验收标准复选框按 T5 结果勾选；
     整理 AC 证据（截图/描述）供 sdd-review 独立核对；确认 B1 feature 立项排期。
   - 涉及文件: `specs/20260721-macrotap-modtap-chord-conflict/spec.md`（勾选）
   - 验证: CI 全绿 + AC 清单核对表就绪
   - 结果:
+    - 最终构建 CI：run 46710172772（commit dd9175b1）四平台全绿
+      （macos-26 首轮因 runner 排队超时被系统取消，重跑后 success；代码无关）。
+    - spec AC 复选框已按 T5 结果勾选（AC2/5/6/8 留白 + 注记）。
+    - AC 证据见 T5 结果节；APK 已自动下载至 `G:/AIwork/FirstLanding/apk/46710172772/`
+      （新增约定：CI 全绿后助手用 `sdd/.tmp/download_apk.py <run_id>` 主动下载 APK，
+      用户免等下载；已写入 AGENTS.md 验证基线）。
+    - B1 缓存失效 bug 作为下一个 feature，待本 feature 归档（G4）后立项。
