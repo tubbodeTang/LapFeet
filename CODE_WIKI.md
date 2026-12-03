@@ -328,11 +328,12 @@ Android 输入法服务的基类，集成了 Android Lifecycle 框架。
 
 | 类 | 路径（`app/src/main/java/org/fcitx/fcitx5/android/` 下） | 职责 |
 |---|---|---|
-| `FcitxInputMethodService` | `input/` | 3085 行调度中心：onKeyDown 13 步派发链、Alt/Caps latch、引擎事件回流 |
+| `FcitxInputMethodService` | `input/` | 3209 行调度中心：onKeyDown 派发链（含 Mod-Tap 仲裁：双角色键挂起/补发/吞 repeat，ADR-0005）、Alt/Caps latch、引擎事件回流 |
 | `InputDeviceManager` | `input/` | 虚拟/物理模式状态机（`isVirtualKeyboard` 唯一写入点）+ `reapplyMode` 自愈链 |
 | `HardwareKeyProfiles` | `data/prefs/` | 五套机型预设（Q25/Titan2/Elite/Elite改键/Passport），整批重放语义 |
-| `HardwareShortcutResolver` | `input/candidates/` | 快捷键字符串→解析规则（Special/Ref/Chord），带缓存 |
+| `HardwareShortcutResolver` | `input/candidates/` | 快捷键字符串→解析规则（Special/Ref/Chord），带缓存；双角色键（Mod-Tap）纯谓词 |
 | `HardwareKeyMatcher` | `input/candidates/` | 按键匹配（真实修饰键按住态、精确/宽泛快捷键按候选数切换） |
+| `ChordFamily` | `input/candidates/` | Mod-Tap 和弦家族映射（JVM 纯函数，单测直达；Sym/Fn 反查 HardwareSpecialKeys 单一数据源） |
 | `HardwareChord` | `input/`（object） | Fn/Sym 和弦前缀 + tap-hold 挂起（修饰键兼功能键的消解） |
 | `FloatingCandidates*` / `PagedCandidatesUi` | `input/candidates/floating/` | 悬浮候选窗（物理模式主面）、分页 5/3/1 自适应 |
 | `KeyDefPreset` / `CustomKeyboard` | `input/keyboard/` | 软键盘键帽定义与自定义键盘（Passport 常驻符号排） |
@@ -340,7 +341,7 @@ Android 输入法服务的基类，集成了 Android Lifecycle 框架。
 | `VoiceInputController` / `VoiceModelManager` | `input/voice/`、`data/voice/` | 离线语音输入（sherpa-onnx，模型按需下载） |
 | `CommitEffectsOverlay` | `input/effects/` | 选字特效（花火/泡影） |
 | `UpdateChecker` / `UpdateManager` | `update/` | 在线升级（仓库根 `update.json` 为升级源，发版需同步） |
-| `AppPrefs` | `data/prefs/` | 960 行巨型偏好中心，`ManagedPreference` 懒加载体系 |
+| `AppPrefs` | `data/prefs/` | 970 行巨型偏好中心，`ManagedPreference` 懒加载体系（含 Mod-Tap 开关 `hw_mod_tap_enabled`） |
 
 ---
 
