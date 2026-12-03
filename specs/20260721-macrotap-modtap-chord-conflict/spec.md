@@ -1,7 +1,7 @@
 ---
 feature: 20260721-macrotap-modtap-chord-conflict
 title: 双角色键 Mod-Tap：消除巨硬选字与和弦快捷键的误触发
-status: implementing
+status: ci-green
 created: 2026-07-21
 ---
 
