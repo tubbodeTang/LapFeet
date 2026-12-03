@@ -87,6 +87,21 @@ resolvePaging）本身模式无关，不变。另收紧：纯松手补发不再�
 模式」**——代码审计只能证明「实现了写下的东西」，证明不了「写下的东西就是
 用户的世界」。
 
+## 修订 3（sdd-review 独立审查，AC8）
+
+独立审查发现 AC8（长按双角色键 auto-repeat 不得重复选字）存在缺口：挂起点
+`cancelLongPressSymbol` 之后，派发链上游既有的 repeat 吞除守卫
+（`isLongPressPending`）对挂起键**恰好失效**；SYM/FN 这类非 meta 修饰键
+（KEYCODE_SYM/PICTSYMBOLS/FUNCTION 不在 META 位里）若被 OS 持续发 repeat，
+会落入常规派发再选一次候选、松手补发又选一次 → 一次长按选出多个字。
+修复：Mod-Tap 仲裁处显式吞掉挂起键的 repeat（`repeatCount>0 && pending 同键`
+→ return true），不再依赖上游守卫的间接覆盖。AC8 由此获得结构性保证
+（无论 OS 对哪类键发 repeat）；真机抽查仍保留在验收清单。
+
+教训（第三次）：新增状态机接入既有派发链时，**逐条枚举旧守卫对新状态的覆盖**
+——「上游有个守卫看起来会拦」不等于「拦得住新状态」，cancel 类操作会把
+间接守卫一并拆掉。
+
 ## 后果
 
 - 派发链（`FcitxInputMethodService`）复杂度上升：新增 pending 状态 + 裁决分支 +

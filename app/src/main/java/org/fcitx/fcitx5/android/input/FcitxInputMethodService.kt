@@ -2085,6 +2085,14 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         // 时先裁决第二键：已绑定和弦键（动作 ∪ 翻页）→ 作废挂起、让和弦照发（AC1/AC3）；
         // 其它键 → 先补发选候选、再让第二键走完整原路径（动作/和弦/翻页/输入一个都不漏，AC7）。
         // 未挂起时只读偏好谓词、零副作用。
+        // AC8：挂起键的 auto-repeat 一律吞掉。挂起点已 cancelLongPressSymbol，上游
+        // isLongPressPending 守卫不再覆盖此键（SYM/FN 这类非 meta 修饰键 OS 可能持续发
+        // repeat）；若不吞，repeat 会落入下方常规派发再选一次候选、松手补发又选一次 → 双击字。
+        if (event.repeatCount > 0 && modTapPendingEvent != null &&
+            keyCode == modTapPendingEvent!!.keyCode
+        ) {
+            return true
+        }
         if (event.repeatCount == 0) {
             when {
                 modTapPendingEvent != null -> {
