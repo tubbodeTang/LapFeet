@@ -29,6 +29,14 @@ git submodule update --init --recursive  # Required after clone
 Build requires Android SDK 35, NDK 25, CMake 3.22.1, `extra-cmake-modules`, and GNU Gettext (`msgfmt`). On Windows: Developer Mode + Git symlinks enabled.
 
 > **⚠️ 验证基线（ADR-0001）**：当前开发机（Windows）**没有** Java / Android SDK / CMake，上述 gradle 命令**本地不可执行**。唯一可信验证 = GitHub Actions PR CI（`pull_request.yml`：`:app:assembleDebug` + `:assembleDebugPlugins` 四平台矩阵）。流程：push 到 `spec/<feature-id>` 分支 → 开 PR → 轮询 `GET /repos/tubbodeTang/LapFeet/commits/<sha>/check-runs`（脚本：`FirstLanding/.agents/skills/sdd-implement/scripts/ci_status.sh`）。CI 未全绿禁止标记任务完成。
+>
+> **APK 自动下载约定（2026-12 用户约定）**：CI 全绿后，助手主动运行
+> `python FirstLanding/sdd/.tmp/download_apk.py <run_id>`，把该 run 的 app artifact
+> 下载并解包到 `G:/AIwork/FirstLanding/apk/<run_id>/`（流式 + 断点续传；各平台
+> artifact 内容等价、都含全 ABI，只下一个），用户直接拿 APK 装机验证，免等手动下载。
+>
+> **⚠️ 教训（2026-12）**：PR 提交会同时触发 `Pull Request` 与 `Nix` 两个工作流，
+> 轮询 CI 时必须按 workflow 名（或 job 数）区分，曾把 Nix 的绿当成构建绿报给用户。
 
 ## SDD Workflow
 

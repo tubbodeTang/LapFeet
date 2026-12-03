@@ -23,6 +23,11 @@
 > 4. 第二键裁决简化为**无条件补发**（任意第二键 down → 立即补发候选选择，第二键走完整原路径），
 >    plan §2.3 的"和弦第二键/非和弦"两分支殊途同归，合并。
 > 5. CI 增加 ubuntu 腿 `:app:testDebugUnitTest`（原先 CI 不跑单测，测试文件连编译都无人验证）。
+> 6. ~~T2「自动注册到物理键盘页，无需改 Fragment」~~：**假设错误**。「物理键盘」页
+>    （`HardwareKeyboardSettingsFragment`）是手工建 4 个 Tab（配置文件/飞字/Alt 行为/声音与符号）、
+>    每个开关显式 addPreference 的页面，不会自动渲染托管设置项——T2 只做数据层导致开关
+>    无 UI 行（真机验收发现）。修正：在「配置文件」Tab 快速选字总开关下方显式挂一行
+>    （Mod-Tap 是所有双角色键的通用行为门槛，与快速选字总开关配套，属「配置文件」而非「Alt 行为」）。
 
 - [x] T1: Resolver 新增双角色判定纯函数
   - 内容: `HardwareShortcutResolver` 新增：`matchesBareCandidateKey(kp)`（candidate1-5 纯键绑定命中）、
@@ -40,7 +45,8 @@
   - 涉及文件: `app/src/main/java/org/fcitx/fcitx5/android/data/prefs/AppPrefs.kt`、
     `app/src/main/res/values/strings.xml`、`app/src/main/res/values-zh-rCN/strings.xml`
   - 验证: CI 全绿 + [真机] 「设置→物理键盘」能看到新开关、默认勾选、可切换
-  - 结果: 代码完成（CI 绿）；真机可见性/可切换性并入 T5 验收清单核对。
+  - 结果: 数据层完成（CI 绿）。UI 行在真机验收时发现缺失（见设计修正 6），已在
+    「配置文件」Tab 显式挂行，随本轮 CI 重新验证 + T5 复测。
 
 - [x] T3: 挂起-补发主逻辑（Service）
   - 内容: `FcitxInputMethodService`：
@@ -87,17 +93,52 @@
     ③ 细粒度 token 拉不到 Actions 原始日志（/logs 403 签名），失败诊断改为 `::error`
        标注（含 daemon/堆 诊断行）+ 上传 debuglog/testresults artifact。
 
-- [ ] T5: [真机] 全量 AC 验收（Titan2 / tt2 预设）
+- [x] T5: [真机] 全量 AC 验收（Titan2 / tt2 预设）
   - 内容: 按 spec AC1~AC10 逐条真机验证（改配置后强停应用；逐条记录 通过/不通过）。
     前置条件：至少存在一个 `Alt+字母` 或 `Shift+字母` 和弦绑定（否则双角色键永不挂起，
     属设计内的零变更）。
   - 涉及文件: （无代码改动；结果记入 spec 复选框与 AC 报告）
   - 验证: [真机] AC1~AC10 全部通过（或列出差异项回到 T3 修）
   - 结果:
+    - 迭代 1（修复）：用户真机反馈「开关开着也不生效」→ 逐路径代码审计发现实现
+      偏离 ADR-0005 三处（第二键无条件补发 / Sym+Fn 家族未映射、双角色判定误用
+      isLockTriggerKey / 翻页和弦未计入挂起门槛、caps 启用时未跳过）。
+      已修：`ChordFamily.kt`（家族表补 Sym/Fn，反查 HardwareSpecialKeys）、
+      `HardwareShortcutResolver.kt`（isDualRoleBareKey 改「裸候选 ∩ 六家族」、
+      hasChordBindingForModifier 计入翻页、删 isLockTriggerKey）、
+      `FcitxInputMethodService.kt`（第二键裁决表：和弦键→作废、其它→补发；
+      caps 跳过；补发重放补动作快捷键、consumed 记录按路径区分增删）、
+      `HardwareModTapTest.kt`（+6 用例）。详见 ADR-0005「修订」节。待新一轮 CI 绿
+      后重新真机验收（附最小化验收脚本 6 条）。
+    - 迭代 2（修复）：用户复测验收 2 仍失败（「一按候选字还是会上屏」）。根因：
+      挂起门槛写死物理模式 + 悬浮候选窗，而用户巨硬排列在虚拟候选面（横向候选条），
+      门槛永不成立。已修：`FcitxInputMethodService.kt`（activeCandidateSurfaceShowing
+      按模式二选一；flush 按当前模式重放，虚拟走 handleHardwareCandidateShortcut
+      （巨硬感知），纯松手补发不再回落符号 tap-hold）、`InputView.kt`（新增
+      isHardwareCandidateBarShowing 访问器）。spec 非目标同步修订 2。详见
+      ADR-0005「修订 2」。待 CI 绿后第三次真机验收。
+    - **第三次真机验收：通过（2026-12-03，用户 Titan2 巨硬横向栏场景）**。
+      重点项全部通过：AC1 按住 Sym+已绑定字母只发和弦不上候选字；AC3 Sym+O/P
+      翻页不选字（用户最高优先级场景）；AC4 裸按正常选字；AC7 未绑定字母先选字
+      再正常输入；AC9 关开关回旧行为。用户原话：「终于成功！」
+      未逐项实测的回归项：AC2（Fn/Alt 家族分别验证）、AC5（latch 回归）、
+      AC6（长按 ≥2s 无超时）、AC8（repeat 不重复选字）——用户日常打字无异常
+      （隐式覆盖），留 sdd-review 列建议补测。
+    - sdd-review（独立审查）：发现 AC8 repeat 缺口（挂起点取消长按守卫后，
+      SYM/FN 等非 meta 键的 auto-repeat 会落入常规派发再选字、松手补发又选
+      一次）。已修：显式吞挂起键 repeat（ADR-0005 修订 3）。其余审查项通过
+      （范围/约定/原则合规，见最终验收报告）。
 
-- [ ] T6: 全量 CI 绿 + 回归 AC 清单核对准备
+- [x] T6: 全量 CI 绿 + 回归 AC 清单核对准备
   - 内容: 全平台矩阵 CI 最终确认全绿；spec 验收标准复选框按 T5 结果勾选；
     整理 AC 证据（截图/描述）供 sdd-review 独立核对；确认 B1 feature 立项排期。
   - 涉及文件: `specs/20260721-macrotap-modtap-chord-conflict/spec.md`（勾选）
   - 验证: CI 全绿 + AC 清单核对表就绪
   - 结果:
+    - 最终构建 CI：run 46710172772（commit dd9175b1）四平台全绿
+      （macos-26 首轮因 runner 排队超时被系统取消，重跑后 success；代码无关）。
+    - spec AC 复选框已按 T5 结果勾选（AC2/5/6/8 留白 + 注记）。
+    - AC 证据见 T5 结果节；APK 已自动下载至 `G:/AIwork/FirstLanding/apk/46710172772/`
+      （新增约定：CI 全绿后助手用 `sdd/.tmp/download_apk.py <run_id>` 主动下载 APK，
+      用户免等下载；已写入 AGENTS.md 验证基线）。
+    - B1 缓存失效 bug 作为下一个 feature，待本 feature 归档（G4）后立项。

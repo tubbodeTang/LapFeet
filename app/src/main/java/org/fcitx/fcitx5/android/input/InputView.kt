@@ -1027,6 +1027,15 @@ class InputView(
     private fun toast(message: CharSequence) =
         Toast.makeText(service, message, Toast.LENGTH_SHORT).show()
 
+    /**
+     * Mod-Tap（ADR-0005）：虚拟模式（横向候选条，巨硬/普通排列）下「活跃候选面正在显示候选」。
+     * 物理模式走 [CandidatesView.isShowingCandidates]，两条路在 service 层按 [physicalKeyboardMode]
+     * 二选一 —— 巨硬排列只存在于横向候选条（虚拟面），只查悬浮窗会让虚拟模式下的双角色键
+     * 永不挂起（T5 真机验收发现的「开关开着也不生效」根因之二）。
+     */
+    internal fun isHardwareCandidateBarShowing(): Boolean =
+        kawaiiBar.isCandidateUiShowing() && horizontalCandidate.visibleCandidateCount() > 0
+
     fun handleHardwareCandidateShortcut(event: KeyEvent): Boolean {
         if (event.action != KeyEvent.ACTION_DOWN) return false
         val kp = event.toKeyPress()

@@ -4,7 +4,6 @@
  */
 package org.fcitx.fcitx5.android.input.candidates
 
-import android.view.KeyEvent
 import org.fcitx.fcitx5.android.core.Key
 import org.fcitx.fcitx5.android.data.prefs.AppPrefs
 import org.fcitx.fcitx5.android.data.prefs.HardwareChord
@@ -151,38 +150,42 @@ object HardwareShortcutResolver {
     }
 
     /**
-     * 是否"锁定触发键"：Alt-latch 配置键（[matchesLatchKey]，与派发链同一套 keysym-only 语义），
-     * 或参与 Caps-latch 双击/长按锁定的两个 Shift（与 [HardwareKeyDispatch.isCapsLatchKeyCode]
-     * 同一硬编码集合）。物理 CapsLock 键故意不在此列：它没有和弦修饰键家族，无法构成
-     * "裸按=候选、按住=和弦"的双角色冲突（绑到候选位时保持既有行为）。
-     */
-    fun isLockTriggerKey(kp: KeyPress): Boolean =
-        matchesLatchKey(kp) ||
-            kp.keyCode == KeyEvent.KEYCODE_SHIFT_LEFT ||
-            kp.keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT
-
-    /**
-     * 双角色裸键判定（ADR-0005）：[kp] 裸按同时命中 ① 某个候选位绑定（纯键） 且 ② 锁定触发键。
-     * 例：Alt_R 同时是 candidate5 + altLatchKey；Shift_L 同时是 candidate4 + Caps-latch 双击键。
+     * 双角色裸键判定（ADR-0005 / spec G1）：[kp] 裸按同时命中 ① 某个候选位绑定（纯键）
+     * 且 ② 六个和弦修饰键家族之一（Sym / Fn / Alt_L / Alt_R / Shift_L / Shift_R）。
+     * 例：Alt_R 同时是 candidate5 + Alt 族和弦前缀；Sym 同时占候选槽 + Sym+字母 前缀。
+     *
+     * ⚠️ 与 Alt-latch 配置键**无关**（曾误用 isLockTriggerKey 代替家族判定：Alt_L 只有在被配成
+     * 锁定键时才算双角色、Sym/Fn 永不挂起 —— 与 spec「∩ 六个和弦修饰键」不符，真机验收失败后修正）。
      */
     fun isDualRoleBareKey(kp: KeyPress): Boolean =
-        matchesBareCandidateKey(kp) && isLockTriggerKey(kp)
+        matchesBareCandidateKey(kp) && chordModifierFamilyForKeyCode(kp.keyCode) != null
 
     /** 物理修饰键 keyCode → 和弦修饰键家族名（[HardwareChord] const）。非修饰键返回 null。 */
     fun chordModifierFamilyForKeyCode(keyCode: Int): String? =
         ChordFamily.modifierFamilyForKeyCode(keyCode)
 
     /**
-     * [family] 修饰键家族下是否存在任意和弦绑定（`family+字母` 的动作快捷键）。
+     * [family] 修饰键家族下是否存在任意和弦绑定：`family+字母` 的动作快捷键，
+     * **或** `family+O/P` 形态的翻页和弦（ADR-0005 决策 5：第二键裁决表 = 动作 ∪ 翻页）。
      * 存在时该家族的双角色键裸按才会挂起（Mod-Tap）；不存在则永不挂起，
      * 行为与旧版逐字节相同（零面变更）。
+     *
+     * 翻页必须计入：用户最高优先级场景「Sym 裸按选字 + Sym+O/P 翻页共存」里，若只算动作绑定，
+     * 只有翻页和弦的家族裸按会立即选字、把翻页手势先污染掉。
      *
      * 刻意不按"字母是否也是候选键"收窄：旧行为下双角色键裸按**总是**先选候选、再让和弦
      * 照发 —— 对任何和弦意图来说候选选择都是多余副作用，挂起-补发对全部和弦都是净收益，
      * 而对无和弦意图的裸按，补发重放的正是旧行为本身。
      */
     fun hasChordBindingForModifier(family: String): Boolean =
-        chordBindingForFamily(family, actionParsedKeys().map { it.second })
+        chordBindingForFamily(family, actionParsedKeys().map { it.second }) ||
+            chordBindingForFamily(
+                family,
+                listOfNotNull(
+                    parseKeyString(hardwareKeyboardPrefs.pageNextKey.getValue()),
+                    parseKeyString(hardwareKeyboardPrefs.pagePrevKey.getValue()),
+                )
+            )
 
     /** 纯函数核心（单测直达 [ChordFamily.bindingForFamily]）：[actionBindings] 里是否存在 [family] 家族的和弦绑定。 */
     internal fun chordBindingForFamily(

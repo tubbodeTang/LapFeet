@@ -1859,29 +1859,83 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
      */
 
     // ===== Mod-Tap（ADR-0005）：双角色键（裸按=选候选、与修饰键和=和弦，如 Alt_R=candidate5+altLatch） =====
-    // 候选可见时双角色键按下先挂起（不立即选候选）；用户松手且未按和弦 → onKeyUp 补发选候选；
-    // 按住期间第二键到达（任意键）→ 立即补发选候选，该键自身照旧路径派发（和弦/动作/输入）。
-    // 纯按键事件驱动、无超时参数；挂起门槛不满足则永不挂起 → 行为与旧版逐字节相同（零面变更）。
+    // 候选可见时双角色键按下先挂起（不立即选候选），裁决只由两个物理事件完成（无超时，AC6）：
+    //   - 松手且无第二键 → 补发选候选（AC4），吞掉这次 up；
+    //   - 按住期间第二键到达 → 第二键是「已绑定和弦键」（动作快捷键 ∪ 翻页，ADR 决策 5）
+    //     → 执行和弦、作废挂起（**不选候选**，AC1/AC3）；是其它键 → 先补发选候选、再照旧路径
+    //     派发第二键（AC7）。
+    // 补发复用既有派发路径（按当时候选窗状态重评，C3）；挂起门槛不满足则永不挂起
+    // → 行为与旧版逐字节相同（零面变更）。
     private var modTapPendingEvent: KeyEvent? = null
 
-    /** 挂起门槛：开关开 + 物理键盘模式 + 候选可见 + 双角色裸键 + 该修饰键家族存在撞候选的和弦绑定。 */
+    /**
+     * 挂起门槛：开关开 + 物理键盘模式 + 候选可见 + 双角色裸键 + 该修饰键家族存在和弦绑定
+     * （动作 ∪ 翻页）+ 未被 Caps-latch 状态机接管（ADR 决策 6：启用时常驻大写键由该机器裁决，
+     * 自带延迟补发/作废，新挂起不得叠加 → 零双重延迟）。
+     */
     private fun modTapShouldArm(effectiveEvent: KeyEvent): Boolean {
+        val keyCode = effectiveEvent.keyCode
+        if (capsLockEnabled() &&
+            (keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT)
+        ) {
+            return false
+        }
         val kp = effectiveEvent.toKeyPress()
         return AppPrefs.getInstance().hardwareKeyboard.modTapEnabled.getValue() &&
-            !inputDeviceMgr.isVirtualKeyboard &&
-            candidatesView?.isShowingCandidates() == true &&
+            activeCandidateSurfaceShowing() &&
             HardwareShortcutResolver.isDualRoleBareKey(kp) &&
             HardwareShortcutResolver.chordModifierFamilyForKeyCode(kp.keyCode)
                 ?.let { HardwareShortcutResolver.hasChordBindingForModifier(it) } == true
     }
 
-    /** 补发：把挂起的键按下当裸按重放（候选面优先，候选面不接才走符号窗口），并清挂起状态。 */
-    private fun flushModTapPending() {
+    /**
+     * 当前**活跃候选面**是否正在显示候选（ADR-0005 修订 2：挂起门槛不绑死物理模式）。
+     * 巨硬排列只存在于虚拟模式的横向候选条，只查悬浮窗会让巨硬用户的双角色键永不挂起。
+     */
+    private fun activeCandidateSurfaceShowing(): Boolean =
+        if (inputDeviceMgr.isVirtualKeyboard) {
+            inputView?.isHardwareCandidateBarShowing() == true
+        } else {
+            candidatesView?.isShowingCandidates() == true
+        }
+
+    /**
+     * 作废挂起（第二键是已绑定和弦键）：不补发，选字让位给和弦（AC1/AC3）。
+     * consumed 记录**保留**：pending 键的 up 稍后照旧在链尾被吞（与旧版「按下被消费」同效，
+     * 也避免 up 侧的 latch/caps 分类与旧行为产生分叉）。
+     */
+    private fun discardModTapPending() {
         val event = modTapPendingEvent ?: return
         modTapPendingEvent = null
-        consumedHardwareCandidateShortcutKeys.remove(event.keyCode)
         hardwareKeyDispatch.cancelLongPressSymbol(event.keyCode)
-        if (candidatesView?.handleChordTapRelease(event) != true) {
+    }
+
+    /**
+     * 补发：把挂起的键按下当裸按、按按下时原顺序重放（动作快捷键 → 当前模式的候选面 → 符号窗口），
+     * 并清挂起状态（ADR 决策 3 的重放范围）。
+     * 候选面按**当前**模式重评（C3）：虚拟=横向候选条（巨硬感知），物理=悬浮窗；两面都不接才
+     * 回落符号窗口。重放走的是与按下时完全相同的派发函数，行为与旧版「按下即选」逐字一致。
+     * [onKeyUp] true = 纯松手补发：本次 up 被调用方吞掉，consumed 记录同步移除（若留着，
+     * 同键下一次 up 会被链尾误吞）；false = 第二键触发补发：pending 键的 up 稍后仍会到达，
+     * 保留记录让它在链尾被吞（与旧版逐字节同效）。
+     */
+    private fun flushModTapPending(onKeyUp: Boolean) {
+        val event = modTapPendingEvent ?: return
+        modTapPendingEvent = null
+        if (onKeyUp) consumedHardwareCandidateShortcutKeys.remove(event.keyCode)
+        hardwareKeyDispatch.cancelLongPressSymbol(event.keyCode)
+        if (inputView?.handleHardwareActionShortcut(event) == true) return
+        val picked = if (inputDeviceMgr.isVirtualKeyboard) {
+            inputView?.handleHardwareCandidateShortcut(event) == true
+        } else {
+            candidatesView?.handleHardwareCandidateShortcut(event) == true ||
+                inputView?.handleHardwareCandidateShortcut(event) == true
+        }
+        // 符号窗口回落只给**第二键重放**（pending 键的 up 稍后到达，tap-hold 能正常收尾）。
+        // 纯松手重放时 up 已被吞掉，再 arm 一次 tap-hold 会留下陈旧挂起 → 之后误弹符号面板。
+        // 三角色键（候选+符号+和弦家族）松手时恰好无候选的深角例：旧版切面板、新版不动作，
+        // 接受该差异（无陈旧状态优先）。
+        if (!picked && !onKeyUp) {
             inputView?.handleHardwareSymKey(event)
         }
     }
@@ -2011,11 +2065,29 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
             forceShowSelf()
         }
         // Mod-Tap 仲裁（ADR-0005）：刻意放在动作快捷键与候选派发**之前** —— 挂起期间第二键到达
-        // 时，先补发挂起键的候选选择，再让第二键走完整原路径（动作/和弦/翻页/输入一个都不漏）；
+        // 时先裁决第二键：已绑定和弦键（动作 ∪ 翻页）→ 作废挂起、让和弦照发（AC1/AC3）；
+        // 其它键 → 先补发选候选、再让第二键走完整原路径（动作/和弦/翻页/输入一个都不漏，AC7）。
         // 未挂起时只读偏好谓词、零副作用。
+        // AC8：挂起键的 auto-repeat 一律吞掉。挂起点已 cancelLongPressSymbol，上游
+        // isLongPressPending 守卫不再覆盖此键（SYM/FN 这类非 meta 修饰键 OS 可能持续发
+        // repeat）；若不吞，repeat 会落入下方常规派发再选一次候选、松手补发又选一次 → 双击字。
+        if (event.repeatCount > 0 && modTapPendingEvent != null &&
+            keyCode == modTapPendingEvent!!.keyCode
+        ) {
+            return true
+        }
         if (event.repeatCount == 0) {
             when {
-                modTapPendingEvent != null -> flushModTapPending()
+                modTapPendingEvent != null -> {
+                    val secondKp = effectiveEvent.toKeyPress()
+                    if (HardwareShortcutResolver.resolveAction(secondKp) != null ||
+                        HardwareShortcutResolver.resolvePaging(secondKp) != null
+                    ) {
+                        discardModTapPending()
+                    } else {
+                        flushModTapPending(onKeyUp = false)
+                    }
+                }
                 modTapShouldArm(effectiveEvent) -> {
                     modTapPendingEvent = effectiveEvent
                     hardwareKeyDispatch.cancelLongPressSymbol(keyCode)
@@ -2107,7 +2179,7 @@ class FcitxInputMethodService : LifecycleInputMethodService() {
         // Mod-Tap：纯松手（按住期间没有第二键）→ 补发候选选择，吞掉这次 up。
         // 必须放在 dispatchAltLatchUp **之前**：Alt latch 键的 up 会被那里吞掉，永远走不到后面。
         if (modTapPendingEvent != null && keyCode == modTapPendingEvent!!.keyCode) {
-            flushModTapPending()
+            flushModTapPending(onKeyUp = true)
             return true
         }
 
